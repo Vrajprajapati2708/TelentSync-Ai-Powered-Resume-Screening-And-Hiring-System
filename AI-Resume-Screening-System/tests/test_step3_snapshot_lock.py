@@ -351,6 +351,7 @@ class TestStep3SnapshotLock(unittest.TestCase):
         self.assertEqual(res_apply.status_code, 200)
 
         # Candidate now deletes their resume from their profile dashboard
+        assert resume_id is not None
         res_del = delete_resume_by_id(resume_id, current_user_id=cand_id, current_user_role="candidate")
         self.assertTrue(res_del["success"])
         self.assertTrue(res_del.get("archived", False))

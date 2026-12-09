@@ -43,7 +43,7 @@ class PlatformAdminSystemFinalTestCase(unittest.TestCase):
                    VALUES (?, ?, ?, ?, ?, ?)""",
                 (name, email, generate_password_hash("password123"), role, is_verified, ats_score)
             )
-            user_id = int(cur.lastrowid or 0)
+            user_id = cur.lastrowid or 0
             if hasattr(conn, "commit"):
                 conn.commit()
         return user_id, email

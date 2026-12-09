@@ -78,7 +78,7 @@ class SMTPEmailProvider(BaseEmailProvider):
             server.sendmail(msg["From"], [message.to_email], msg.as_string())
             logger.info(f"Email successfully delivered to {message.to_email} (Subject: '{message.subject}')")
             return True
-        except (smtplib.SMTPException, socket.error, TimeoutError, OSError) as e:
+        except (smtplib.SMTPException, OSError) as e:
             # Safe diagnostic logging: Do NOT log passwords or secrets
             logger.error(f"SMTP delivery failure for recipient {message.to_email}: {type(e).__name__} - {e}")
             return False

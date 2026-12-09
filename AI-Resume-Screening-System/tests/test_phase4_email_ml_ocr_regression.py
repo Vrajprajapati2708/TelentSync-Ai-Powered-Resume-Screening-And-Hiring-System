@@ -281,6 +281,7 @@ class TestPhase4EmailMlOcrRegression(unittest.TestCase):
 
         # Extract raw token from dispatched test email
         last_email = TestEmailProvider.get_last_email()
+        assert last_email is not None
         raw_token = last_email.text_body.split("token=")[1].split()[0]
 
         res = self.client.post("/api/auth/reset_password", json={
@@ -303,7 +304,9 @@ class TestPhase4EmailMlOcrRegression(unittest.TestCase):
         email = f"reset_short_{int(time.time()*1000)}@test.com"
         register_user("Short Reset", email, "ValidPassword10!", "candidate")
         generate_password_reset_token(email)
-        raw_token = TestEmailProvider.get_last_email().text_body.split("token=")[1].split()[0]
+        last_email_short = TestEmailProvider.get_last_email()
+        assert last_email_short is not None
+        raw_token = last_email_short.text_body.split("token=")[1].split()[0]
 
         res = self.client.post("/api/auth/reset_password", json={
             "token": raw_token,
@@ -317,7 +320,9 @@ class TestPhase4EmailMlOcrRegression(unittest.TestCase):
         email = f"reset_reuse_{int(time.time()*1000)}@test.com"
         register_user("Reuse Reset", email, "ValidPassword10!", "candidate")
         generate_password_reset_token(email)
-        raw_token = TestEmailProvider.get_last_email().text_body.split("token=")[1].split()[0]
+        last_email_short = TestEmailProvider.get_last_email()
+        assert last_email_short is not None
+        raw_token = last_email_short.text_body.split("token=")[1].split()[0]
 
         res1 = self.client.post("/api/auth/reset_password", json={"token": raw_token, "new_password": "NewPassword10!"})
         self.assertEqual(res1.status_code, 200)

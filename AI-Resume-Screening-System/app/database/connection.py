@@ -18,9 +18,20 @@ logger = get_logger(__name__)
 _pg_pool = None
 
 
+def _get_database_url() -> str:
+    """Resolve active DATABASE_URL respecting Flask app config when in context."""
+    try:
+        from flask import has_app_context, current_app
+        if has_app_context() and current_app.config.get("DATABASE_URL"):
+            return str(current_app.config["DATABASE_URL"])
+    except Exception:
+        pass
+    return getattr(ActiveConfig, "DATABASE_URL", "") or os.getenv("DATABASE_URL", "")
+
+
 def is_postgres() -> bool:
     """Return True if the configured database backend is PostgreSQL."""
-    db_url = getattr(ActiveConfig, "DATABASE_URL", "") or os.getenv("DATABASE_URL", "")
+    db_url = _get_database_url()
     return db_url.startswith(("postgresql://", "postgres://"))
 
 
@@ -149,7 +160,7 @@ def _get_postgres_pool():
             from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool
 
-            db_url = getattr(ActiveConfig, "DATABASE_URL", "") or os.getenv("DATABASE_URL", "")
+            db_url = _get_database_url()
             _pg_pool = ConnectionPool(
                 conninfo=db_url,
                 min_size=2,
@@ -164,11 +175,48 @@ def _get_postgres_pool():
     return _pg_pool
 
 
+class ClosingSQLiteConnection(sqlite3.Connection):
+    """
+    sqlite3.Connection subclass that deterministically closes the connection on __exit__.
+    Unlike stock sqlite3.Connection.__exit__ (which only commits/rolls back),
+    this prevents connection handle leaks and ResourceWarnings while remaining a true sqlite3.Connection.
+    """
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        try:
+            return super().__exit__(exc_type, exc_val, exc_tb)
+        finally:
+            self.close()
+
+
+def ensure_audit_logs_table(conn) -> None:
+    """Create the audit_logs table using DDL compatible with the active database backend."""
+    if is_postgres():
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS audit_logs ("
+            "id SERIAL PRIMARY KEY, "
+            "user_id INTEGER, "
+            "action VARCHAR(100), "
+            "details TEXT, "
+            "ip_address VARCHAR(100), "
+            "timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
+        )
+    else:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS audit_logs ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "user_id INTEGER, "
+            "action TEXT, "
+            "details TEXT, "
+            "ip_address TEXT, "
+            "timestamp TEXT DEFAULT (datetime('now')))"
+        )
+
+
 def get_db(db_file=None):
     """
     Open and return a database connection gateway.
     - PostgreSQL: Returns pooled connection with dict_row factory and query adaptation.
-    - SQLite: Returns fresh SQLite connection with sqlite3.Row factory.
+    - SQLite: Returns ClosingSQLiteConnection (sqlite3.Connection subclass) that closes on exit.
     Always use as a context manager: `with get_db() as conn:`.
     """
     if is_postgres():
@@ -187,7 +235,7 @@ def get_db(db_file=None):
                     db_file = TestingConfig.DB_FILE
                 else:
                     db_file = ActiveConfig.DB_FILE
-        conn = sqlite3.connect(db_file, timeout=30.0)
+        conn = sqlite3.connect(db_file, timeout=30.0, factory=ClosingSQLiteConnection)
         conn.row_factory = sqlite3.Row
         return conn
 

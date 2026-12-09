@@ -10,6 +10,7 @@
 # ============================================================
 
 import math
+from typing import Any, cast
 import numpy as np
 from app.utils.logger import get_logger
 
@@ -68,7 +69,7 @@ def cosine_similarity_matrix(query_vec, doc_matrix) -> np.ndarray:
     try:
         from sklearn.metrics.pairwise import cosine_similarity as sk_cos
         scores = sk_cos(query_vec, doc_matrix)
-        return scores.flatten()
+        return cast(np.ndarray, scores.flatten())
     except Exception as e:
         logger.error(f"cosine_similarity_matrix failed: {e}")
         return np.zeros(doc_matrix.shape[0])

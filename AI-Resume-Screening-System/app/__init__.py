@@ -6,6 +6,7 @@
 
 import os
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 from flask import Flask, render_template, jsonify
 from flask_limiter import Limiter
@@ -79,6 +80,15 @@ def create_app(config=None) -> Flask:
     def not_found(e):
         return render_template('errors/404.html'), 404
 
+    @app.errorhandler(413)
+    def payload_too_large(e):
+        max_bytes = app.config.get("MAX_CONTENT_LENGTH", 10 * 1024 * 1024)
+        max_mb = max(1, round(max_bytes / (1024 * 1024)))
+        return jsonify({
+            'success': False,
+            'message': f'File size exceeds maximum allowed limit of {max_mb}MB.'
+        }), 413
+
     @app.errorhandler(429)
     def rate_limit_exceeded(e):
         return jsonify({
@@ -107,12 +117,32 @@ def create_app(config=None) -> Flask:
         )
         return response
 
-    # ── Initialise database on first run (isolated per config)
-    db_file = app.config.get("DB_FILE", ActiveConfig.DB_FILE)
-    os.makedirs(os.path.dirname(os.path.abspath(db_file)), exist_ok=True)
-    _init_db(db_file)
+    # ── Initialise database on first run (isolated per config & backend)
+    db_url = str(app.config.get("DATABASE_URL") or "")
+    if db_url.startswith(("postgresql://", "postgres://")):
+        _init_postgres_db(db_url)
+    else:
+        db_file = app.config.get("DB_FILE", ActiveConfig.DB_FILE)
+        os.makedirs(os.path.dirname(os.path.abspath(db_file)), exist_ok=True)
+        _init_db(db_file)
 
     return app
+
+
+def _init_postgres_db(pg_url: str) -> None:
+    """Initialise PostgreSQL schema safely on startup using schema_postgres.sql."""
+    schema_pg = os.path.join(os.path.dirname(__file__), 'database', 'schema_postgres.sql')
+    if not os.path.exists(schema_pg):
+        return
+    from typing import Any, cast
+    import psycopg
+    with open(schema_pg, 'r', encoding='utf-8') as f:
+        ddl = f.read()
+    with psycopg.connect(pg_url, autocommit=True) as conn:
+        for stmt in ddl.split(';'):
+            clean = stmt.strip()
+            if clean:
+                cast(Any, conn).execute(clean)
 
 
 # ── Database bootstrap ─────────────────────────────────────
@@ -128,7 +158,7 @@ def _init_db(db_file: str):
 
     schema_path = os.path.join(os.path.dirname(__file__), 'database', 'schema.sql')
 
-    with sqlite3.connect(db_file) as conn:
+    with closing(sqlite3.connect(db_file)) as conn, conn:
         # Pre-flight migration for existing tables before executing schema.sql (ensures new indexes succeed)
         tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
         if 'applications' in tables:

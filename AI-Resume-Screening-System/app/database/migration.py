@@ -20,6 +20,11 @@ MIGRATION_TABLES = [
     "users",
     "jobs",
     "resumes",
+    "resume_upload_logs",
+    "candidate_skills",
+    "skill_velocity_anomalies",
+    "quiz_questions",
+    "quiz_attempts",
     "applications",
     "email_verification_tokens",
     "password_reset_tokens",
@@ -34,6 +39,7 @@ MIGRATION_TABLES = [
     "job_alerts",
     "application_status",
     "recommendation_history",
+    "audit_logs",
 ]
 
 
@@ -95,15 +101,17 @@ def migrate_sqlite_to_postgres(sqlite_path: str, pg_url: str) -> Dict[str, Any]:
 
                     # Extract column names
                     col_names = [description[0] for description in sqlite_conn.execute(f"SELECT * FROM {table} LIMIT 0").description]
-                    cols_str = ", ".join(col_names)
-                    placeholders = ", ".join(["%s"] * len(col_names))
-                    insert_sql = f"INSERT INTO {table} ({cols_str}) VALUES ({placeholders}) ON CONFLICT DO NOTHING"
+                    insert_stmt = sql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT DO NOTHING").format(
+                        sql.Identifier(table),
+                        sql.SQL(", ").join(sql.Identifier(c) for c in col_names),
+                        sql.SQL(", ").join(sql.Placeholder() for _ in col_names),
+                    )
 
                     # Convert sqlite3.Row objects to tuples
                     data_tuples = [tuple(row[col] for col in col_names) for row in rows]
 
                     # Execute bulk insert
-                    pg_cur.executemany(sql.SQL(insert_sql), data_tuples)
+                    pg_cur.executemany(insert_stmt, data_tuples)
                     count = len(data_tuples)
                     stats["tables_migrated"][table] = count
                     stats["total_rows"] += count

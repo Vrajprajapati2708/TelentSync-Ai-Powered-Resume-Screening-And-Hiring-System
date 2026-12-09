@@ -11,6 +11,7 @@
 # ============================================================
 
 import re
+from typing import Any
 from app.ml.skill_extraction.extract_skills import extract_skills
 from app.utils.logger import get_logger
 
@@ -23,7 +24,7 @@ _EXPERIENCE_WORDS  = ['experience', 'work', 'internship', 'project', 'employment
 _SUMMARY_WORDS     = ['summary', 'objective', 'profile', 'about', 'overview']
 
 
-def compute_ats_score(text: str, job_skills: list[str] | None = None, is_hr: bool = False) -> dict:
+def compute_ats_score(text: str, job_skills: list[str] | None = None, is_hr: bool = False) -> dict[str, Any]:
     """
     Calculate ATS score for a resume text.
 
@@ -130,7 +131,7 @@ def compute_ats_score(text: str, job_skills: list[str] | None = None, is_hr: boo
     grade = _grade(total)
     logger.info(f"ATS score computed: {total}/100 ({grade}), {len(skills)} skills found.")
 
-    res = {
+    res: dict[str, Any] = {
         'score':        total,
         'grade':        grade,
         'breakdown':    breakdown,
@@ -164,8 +165,8 @@ def _grade(score: int) -> str:
     return 'Poor'
 
 
-def _empty_ats(is_hr: bool = False) -> dict:
-    res = {
+def _empty_ats(is_hr: bool = False) -> dict[str, Any]:
+    res: dict[str, Any] = {
         'score': 0, 'grade': 'Poor', 'breakdown': {},
         'suggestions': ['Upload a valid text-based PDF resume.'],
         'skills': []

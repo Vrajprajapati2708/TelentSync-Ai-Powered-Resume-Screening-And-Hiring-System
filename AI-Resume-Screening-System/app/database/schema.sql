@@ -100,12 +100,13 @@ CREATE INDEX IF NOT EXISTS idx_resume_upload_logs_user_time ON resume_upload_log
 
 -- Anti-Gaming Step 6: Blind Skill Confirmation (Candidate confirmed skills with evidence weight & provenance)
 CREATE TABLE IF NOT EXISTS candidate_skills (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id      INTEGER NOT NULL,
-    skill        TEXT    NOT NULL,
-    source       TEXT    NOT NULL DEFAULT 'self_declared', -- 'resume_extracted' | 'self_declared' | 'quiz_verified'
-    confidence   REAL    DEFAULT 0.2,                      -- 1.0 (experience/quiz), 0.7 (project), 0.2 (self_declared/list)
-    confirmed_at TEXT    DEFAULT (datetime('now')),
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id          INTEGER NOT NULL,
+    skill            TEXT    NOT NULL,
+    source           TEXT    NOT NULL DEFAULT 'self_declared', -- 'resume_extracted' | 'self_declared' | 'quiz_verified'
+    confidence       REAL    DEFAULT 0.2,                      -- 1.0 (experience/quiz), 0.7 (project), 0.2 (self_declared/list)
+    evidence_sources TEXT    DEFAULT '',
+    confirmed_at     TEXT    DEFAULT (datetime('now')),
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE(user_id, skill)
 );
@@ -320,3 +321,14 @@ CREATE TABLE IF NOT EXISTS recommendation_history (
     recommended_at  TEXT    DEFAULT (datetime('now')),
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER,
+    action     TEXT,
+    details    TEXT,
+    ip_address TEXT,
+    timestamp  TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(user_id);

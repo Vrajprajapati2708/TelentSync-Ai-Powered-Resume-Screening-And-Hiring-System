@@ -22,8 +22,9 @@ logger = get_logger(__name__)
 
 # ── Model Path ────────────────────────────────────────────────
 def _resolve_model_dir() -> Path:
-    if os.getenv("MODEL_DIR"):
-        p = Path(os.getenv("MODEL_DIR")).resolve()
+    env_model_dir = os.getenv("MODEL_DIR")
+    if env_model_dir:
+        p = Path(env_model_dir).resolve()
         if p.is_dir():
             return p
     try:
@@ -81,7 +82,7 @@ def _load_ner_model():
 def is_ner_available() -> bool:
     """Return whether the spaCy NER model is loaded and available."""
     _load_ner_model()
-    return bool(_ner_available)
+    return _ner_available
 
 
 

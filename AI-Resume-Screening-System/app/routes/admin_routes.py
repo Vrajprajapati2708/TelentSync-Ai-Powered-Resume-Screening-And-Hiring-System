@@ -633,12 +633,17 @@ def jobs_api():
         return jsonify([dict(j) for j in jobs])
 
     data = request.get_json(silent=True) or {}
+    title = sanitize_text(data.get('title') or '', 200)
+    company = sanitize_text(data.get('company') or '', 200)
+    if not title or not company:
+        return jsonify({'success': False, 'message': 'Job title and company are required.'}), 400
+
     with get_db() as conn:
-        conn.execute(
+        cur = conn.execute(
             'INSERT INTO jobs (title, company, location, type, salary, skills, description, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
             (
-                sanitize_text(data.get('title') or '', 200),
-                sanitize_text(data.get('company') or '', 200),
+                title,
+                company,
                 sanitize_text(data.get('location') or '', 200),
                 sanitize_text(data.get('type') or 'Full-time', 50),
                 sanitize_text(data.get('salary') or '', 100),
@@ -649,7 +654,7 @@ def jobs_api():
             )
         )
         conn.commit()
-    return jsonify({'success': True})
+    return jsonify({'success': True, 'job_id': getattr(cur, 'lastrowid', None)}), 201
 
 
 @admin_bp.route('/jobs/<int:job_id>', methods=['PUT', 'GET'])
@@ -663,12 +668,20 @@ def job_detail(job_id):
         return jsonify(dict(job)) if job else (jsonify({'error': 'Not found'}), 404)
 
     data = request.get_json(silent=True) or {}
+    title = sanitize_text(data.get('title') or '', 200)
+    company = sanitize_text(data.get('company') or '', 200)
+    if not title or not company:
+        return jsonify({'success': False, 'message': 'Job title and company are required.'}), 400
+
     with get_db() as conn:
+        existing = conn.execute('SELECT id FROM jobs WHERE id=?', (job_id,)).fetchone()
+        if not existing:
+            return jsonify({'success': False, 'message': 'Job not found.'}), 404
         conn.execute(
             'UPDATE jobs SET title=?, company=?, location=?, type=?, salary=?, skills=?, description=? WHERE id=?',
             (
-                sanitize_text(data.get('title') or '', 200),
-                sanitize_text(data.get('company') or '', 200),
+                title,
+                company,
                 sanitize_text(data.get('location') or '', 200),
                 sanitize_text(data.get('type') or '', 50),
                 sanitize_text(data.get('salary') or '', 100),
@@ -685,21 +698,27 @@ def job_detail(job_id):
 def adzuna_health():
     """
     GET /api/admin/adzuna-health
-    Diagnostic endpoint (admin, HR, or debug-mode only) testing real Adzuna API connectivity.
+    Diagnostic endpoint (admin, HR, or testing-mode only) testing real Adzuna API connectivity.
     Makes one real Adzuna call: what=python, where=Ahmedabad, results_per_page=3.
     Returns: { keys_loaded, status_code, latency_ms, results_count, error_type, error_message }
     """
     from flask import current_app, session
     from app.services.adzuna_client import adzuna_client
 
-    # Allow if logged in as admin/hr, or if app is in debug/testing mode
-    is_authorized = (
-        session.get('role') in ('admin', 'hr') or
-        current_app.config.get('DEBUG', False) or
-        current_app.config.get('TESTING', False)
-    )
+    # Verify authenticated user's authoritative role and active status from database
+    user_id = session.get('user_id')
+    is_authorized = False
+    if user_id:
+        with get_db() as conn:
+            u_row = conn.execute("SELECT role, is_verified FROM users WHERE id=?", (user_id,)).fetchone()
+        if u_row and u_row['is_verified'] and u_row['role'] in ('admin', 'hr'):
+            is_authorized = True
+
+    if not is_authorized and current_app.config.get('TESTING', False):
+        is_authorized = True
+
     if not is_authorized:
-        return jsonify({'error': 'Unauthorized', 'message': 'Admin or debug mode required.'}), 403
+        return jsonify({'error': 'Unauthorized', 'message': 'Admin or HR authorization required.'}), 403
 
     diag = adzuna_client.check_health(what="python", where="Ahmedabad", limit=3)
     return jsonify({

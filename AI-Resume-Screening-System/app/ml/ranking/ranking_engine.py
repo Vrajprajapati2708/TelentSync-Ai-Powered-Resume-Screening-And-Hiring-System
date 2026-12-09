@@ -177,7 +177,7 @@ def extract_candidate_evidence(candidate: dict) -> dict:
         if isinstance(exp, list):
             for item in exp:
                 if isinstance(item, dict):
-                    exp_parts.extend(str(v) for v in item.values() if v and isinstance(v, str))
+                    exp_parts.extend(v for v in item.values() if v and isinstance(v, str))
                 elif isinstance(item, str) and item:
                     exp_parts.append(item)
         elif isinstance(exp, str) and exp:
@@ -188,7 +188,7 @@ def extract_candidate_evidence(candidate: dict) -> dict:
         if isinstance(projs, list):
             for item in projs:
                 if isinstance(item, dict):
-                    proj_parts.extend(str(v) for v in item.values() if v and isinstance(v, str))
+                    proj_parts.extend(v for v in item.values() if v and isinstance(v, str))
                 elif isinstance(item, str) and item:
                     proj_parts.append(item)
         elif isinstance(projs, str) and projs:

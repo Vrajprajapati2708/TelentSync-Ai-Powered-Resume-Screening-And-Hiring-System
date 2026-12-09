@@ -587,7 +587,7 @@ def export_platform_data():
     import io
     import json
     from flask import Response
-    from app.database.connection import get_db
+    from app.database.connection import get_db, ensure_audit_logs_table
 
     export_format = request.args.get('format', 'json').strip().lower()
     export_type = request.args.get('type', 'all').strip().lower()
@@ -607,9 +607,7 @@ def export_platform_data():
         jobs = [dict(row) for row in conn.execute("SELECT id, title, company, location, type, salary, status, created_at FROM jobs").fetchall()]
         applications = [dict(row) for row in conn.execute("SELECT id, user_id, job_id, match_score, status, applied_at FROM applications").fetchall()]
         try:
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT, details TEXT, ip_address TEXT, timestamp TEXT DEFAULT (datetime('now')))"
-            )
+            ensure_audit_logs_table(conn)
             conn.execute(
                 "INSERT INTO audit_logs (user_id, action, details, ip_address, timestamp) VALUES (?, 'export_platform_data', ?, ?, datetime('now'))",
                 (admin_id, f"format={export_format}, type={export_type}", ip_addr)

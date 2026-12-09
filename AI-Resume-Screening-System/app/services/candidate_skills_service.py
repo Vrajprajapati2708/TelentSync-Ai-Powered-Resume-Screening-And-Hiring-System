@@ -55,9 +55,10 @@ def get_candidate_skills(user_id: int) -> List[Dict[str, Any]]:
                 for s in skills_list:
                     try:
                         conn.execute(
-                            """INSERT OR IGNORE INTO candidate_skills 
+                            """INSERT INTO candidate_skills 
                                (user_id, skill, source, confidence) 
-                               VALUES (?, ?, 'resume_extracted', 0.2)""",
+                               VALUES (?, ?, 'resume_extracted', 0.2)
+                               ON CONFLICT(user_id, skill) DO NOTHING""",
                             (user_id, s)
                         )
                     except Exception:
@@ -271,7 +272,7 @@ def sync_resume_extracted_skills(
             sk_lower = norm.lower()
             if sk_lower in existing_map:
                 curr_name, curr_src, curr_conf = existing_map[sk_lower]
-                # If existing is quiz_verified or has higher confidence, do not downgrade
+                # If existing is quiz_verified or has higher/equal confidence, do not downgrade
                 if curr_conf > conf:
                     continue
                 conn.execute(
@@ -280,12 +281,14 @@ def sync_resume_extracted_skills(
                        WHERE user_id=? AND LOWER(skill)=?""",
                     (src, conf, user_id, sk_lower)
                 )
+                existing_map[sk_lower] = (curr_name, src, conf)
             else:
                 conn.execute(
                     """INSERT INTO candidate_skills (user_id, skill, source, confidence, confirmed_at) 
                        VALUES (?, ?, ?, ?, datetime('now'))""",
                     (user_id, norm, src, conf)
                 )
+                existing_map[sk_lower] = (norm, src, conf)
 
         # Sync back to users table
         all_candidate_skills = conn.execute(

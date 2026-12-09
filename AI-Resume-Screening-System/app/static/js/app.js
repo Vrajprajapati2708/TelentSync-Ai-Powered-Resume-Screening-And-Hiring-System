@@ -472,6 +472,17 @@ const Auth = {
     }).then(r=>r.json()).then(data => {
         if(btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-rocket"></i> Create Account'; }
         if(!data.success) { Toast.show(data.message, 'error'); return; }
+        if (data.requires_verification || (data.user && !data.user.is_verified)) {
+            Router.go('verify');
+            const resendInput = document.getElementById('verify-resend-email');
+            if (resendInput) resendInput.value = email;
+            const tokenInput = document.getElementById('verify-token');
+            if (tokenInput && data.dev_verification_token) {
+                tokenInput.value = data.dev_verification_token;
+            }
+            Toast.show(data.message || 'Account created! Please verify your email before logging in.', 'info');
+            return;
+        }
         const user = data.user;
         user.avatar = user.name.slice(0,2).toUpperCase();
         DB.currentUser = user;
@@ -840,7 +851,8 @@ const Auth = {
         } else {
           // Unauthenticated user — navigate to hash page if public, otherwise default to landing page
           const hashWithParams = window.location.hash.replace('#', '');
-          const hash = hashWithParams.split('?')[0];
+          const rawHash = hashWithParams.split('?')[0];
+          const hash = rawHash.startsWith('page-') ? rawHash.slice(5) : rawHash;
           const queryParams = new URLSearchParams(hashWithParams.includes('?') ? hashWithParams.split('?')[1] : window.location.search);
           const tokenParam = queryParams.get('token');
           const publicPages = ['landing', 'login', 'register', 'forgot', 'reset', 'verify', 'about', 'blog', 'careers', 'product', 'contact', 'legal'];
@@ -861,10 +873,20 @@ const Auth = {
       .catch(e => {
         console.error('Session check failed', e);
         const hashWithParams = window.location.hash.replace('#', '');
-        const hash = hashWithParams.split('?')[0];
+        const rawHash = hashWithParams.split('?')[0];
+        const hash = rawHash.startsWith('page-') ? rawHash.slice(5) : rawHash;
+        const queryParams = new URLSearchParams(hashWithParams.includes('?') ? hashWithParams.split('?')[1] : window.location.search);
+        const tokenParam = queryParams.get('token');
         const publicPages = ['landing', 'login', 'register', 'forgot', 'reset', 'verify', 'about', 'blog', 'careers', 'product', 'contact', 'legal'];
         if (publicPages.includes(hash)) {
           Router.go(hash);
+          if (hash === 'reset' && tokenParam) {
+            const rEl = document.getElementById('reset-token');
+            if (rEl) rEl.value = tokenParam;
+          } else if (hash === 'verify' && tokenParam) {
+            const vEl = document.getElementById('verify-token');
+            if (vEl) vEl.value = tokenParam;
+          }
         } else {
           Router.go('landing');
         }
@@ -2688,6 +2710,14 @@ function saveProfile(portal) {
     body: JSON.stringify(data)
   }).then(r=>r.json()).then(res => {
     if(res.success) {
+      if (res.verification_required) {
+        DB.currentUser = null;
+        Router.go('verify');
+        const resendInput = document.getElementById('verify-resend-email');
+        if (resendInput) resendInput.value = data.email;
+        Toast.show(res.message || 'Email changed. Please verify your new email address.', 'info');
+        return;
+      }
       // Update local store and all UI elements
       Object.assign(DB.currentUser, data);
       DB.currentUser.avatar = data.name.slice(0,2).toUpperCase();
@@ -2702,7 +2732,7 @@ function saveProfile(portal) {
       setEl('profile-summary', data.summary);
       setEl('profile-education', data.education);
       Toast.show('Profile saved successfully! ✓','success');
-    } else { Toast.show('Failed to save profile.','error'); }
+    } else { Toast.show(res.message || 'Failed to save profile.','error'); }
   }).catch(() => Toast.show('Server error.','error'));
 }
 
@@ -2976,7 +3006,7 @@ function markAllRead(portal) {
     DB.notifications.forEach(n => n.unread = false);
   }
   if (DB.currentUser) {
-    fetch(`/api/notifications/${DB.currentUser.id}/read`, { method: 'POST' }).catch(() => {});
+    fetch('/api/notifications/read-all', { method: 'POST' }).catch(() => {});
   }
   UI.renderNotifications(portal, UI._adminNotifCategory || 'all');
   updateSidebarBadges();
@@ -2994,7 +3024,11 @@ function filterAdminNotifs(category, el) {
 
 function markSingleNotificationRead(index, portal) {
   if (DB.notifications && DB.notifications[index]) {
-    DB.notifications[index].unread = false;
+    const item = DB.notifications[index];
+    item.unread = false;
+    if (item.id) {
+      fetch(`/api/notifications/${item.id}/read`, { method: 'POST' }).catch(() => {});
+    }
     UI.renderNotifications(portal, UI._adminNotifCategory || 'all');
     updateSidebarBadges();
     Toast.show('Notification marked as read.', 'info');
@@ -3005,6 +3039,9 @@ function handleNotificationClick(index, portal) {
   const n = DB.notifications && DB.notifications[index];
   if (!n) return;
   n.unread = false;
+  if (n.id) {
+    fetch(`/api/notifications/${n.id}/read`, { method: 'POST' }).catch(() => {});
+  }
   UI.renderNotifications(portal, UI._adminNotifCategory || 'all');
   updateSidebarBadges();
 
@@ -3024,86 +3061,31 @@ function handleNotificationClick(index, portal) {
 
 function fetchNotificationsFromServer() {
   if (!DB.currentUser) return;
-  fetch(`/api/notifications/${DB.currentUser.id}`)
-    .then(r => r.json())
+  fetch('/api/notifications?limit=50')
+    .then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
     .then(data => {
-      if (data && Array.isArray(data.notifications) && data.notifications.length > 0) {
-        DB.notifications = data.notifications;
-      } else if (!DB.notifications || DB.notifications.length === 0) {
-        if (DB.currentUser.role === 'hr') {
-          DB.notifications = [
-            {
-              id: 1,
-              title: 'High-ATS Score Applicant',
-              msg: 'A top candidate with a 92% ATS score submitted an application for Full-stack Engineer.',
-              time: '15m ago',
-              unread: true,
-              type: 'application',
-              icon: 'fa-user-check',
-              iconBg: '#ecfdf5',
-              iconColor: '#059669',
-              targetSection: 'candidates'
-            },
-            {
-              id: 2,
-              title: 'AI Anomaly Detection Check',
-              msg: 'Outlier detection ran across 10 recent resumes with zero security anomalies found.',
-              time: '1h ago',
-              unread: true,
-              type: 'security',
-              icon: 'fa-shield-alt',
-              iconBg: '#eff6ff',
-              iconColor: '#2563eb',
-              targetSection: 'candidates'
-            },
-            {
-              id: 3,
-              title: 'Active Job Pipeline Update',
-              msg: 'Senior Python Developer role now has multiple qualified applicants ready for review.',
-              time: '3h ago',
-              unread: false,
-              type: 'job',
-              icon: 'fa-briefcase',
-              iconBg: '#fff7ed',
-              iconColor: '#d97706',
-              targetSection: 'jobs'
-            }
-          ];
-        }
-      }
+      const rawList = Array.isArray(data) ? data : (data && Array.isArray(data.notifications) ? data.notifications : []);
+      DB.notifications = rawList.map(n => ({
+        id: n.id,
+        title: n.title || 'Notification',
+        msg: n.message || n.msg || '',
+        time: n.created_at || n.time || 'Just now',
+        unread: n.is_read !== undefined ? n.is_read === 0 : Boolean(n.unread),
+        type: n.type || 'info',
+        icon: n.type === 'security' ? 'fa-shield-alt' : (n.type === 'application' ? 'fa-user-check' : 'fa-bell'),
+        iconBg: n.type === 'security' ? '#eff6ff' : (n.type === 'application' ? '#ecfdf5' : '#f1f5f9'),
+        iconColor: n.type === 'security' ? '#2563eb' : (n.type === 'application' ? '#059669' : 'var(--primary)'),
+        targetSection: (n.action_target || '').replace('#admin-', '').replace('#cand-', '') || ''
+      }));
       UI.renderNotifications((DB.currentUser.role === 'hr' || DB.currentUser.role === 'admin') ? 'admin' : 'cand');
       updateSidebarBadges();
     })
     .catch(() => {
-      if (!DB.notifications || DB.notifications.length === 0) {
-        if (DB.currentUser.role === 'hr') {
-          DB.notifications = [
-            {
-              id: 1,
-              title: 'High-ATS Score Applicant',
-              msg: 'A top candidate with a 92% ATS score submitted an application for Full-stack Engineer.',
-              time: '15m ago',
-              unread: true,
-              type: 'application',
-              icon: 'fa-user-check',
-              iconBg: '#ecfdf5',
-              iconColor: '#059669',
-              targetSection: 'candidates'
-            },
-            {
-              id: 2,
-              title: 'AI Anomaly Detection Check',
-              msg: 'Outlier detection ran across recent resumes with zero security anomalies found.',
-              time: '1h ago',
-              unread: true,
-              type: 'security',
-              icon: 'fa-shield-alt',
-              iconBg: '#eff6ff',
-              iconColor: '#2563eb',
-              targetSection: 'candidates'
-            }
-          ];
-        }
+      if (!Array.isArray(DB.notifications)) {
+        DB.notifications = [];
       }
       UI.renderNotifications((DB.currentUser.role === 'hr' || DB.currentUser.role === 'admin') ? 'admin' : 'cand');
       updateSidebarBadges();
@@ -3134,9 +3116,9 @@ function resumeUpload(e) {
   const files = e.target.files;
   if (!files.length) return;
   const file = files[0];
-  const allowed = ['application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-  if (!allowed.includes(file.type)) { Toast.show('Only PDF, DOC, DOCX files allowed.','error'); return; }
-  if (file.size > 5*1024*1024) { Toast.show('File must be under 5MB.','error'); return; }
+  const allowed = ['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+  if (!allowed.includes(file.type) && !file.name.toLowerCase().endsWith('.pdf') && !file.name.toLowerCase().endsWith('.docx')) { Toast.show('Only PDF and DOCX files allowed.','error'); return; }
+  if (file.size > 10*1024*1024) { Toast.show('File must be under 10MB.','error'); return; }
 
   const isWord = file.name.toLowerCase().endsWith('.docx') || file.name.toLowerCase().endsWith('.doc');
   const iconClass = isWord ? 'fas fa-file-word' : 'fas fa-file-pdf';

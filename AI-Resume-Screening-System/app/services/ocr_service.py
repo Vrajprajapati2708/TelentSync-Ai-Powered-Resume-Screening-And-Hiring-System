@@ -68,9 +68,19 @@ def is_ocr_engine_available() -> Tuple[bool, str]:
         return True, "Mock OCR Test Engine Active"
 
     try:
+        import os
+        import shutil
         import pytesseract
         if Config.TESSERACT_CMD:
             pytesseract.pytesseract.tesseract_cmd = Config.TESSERACT_CMD
+        elif not shutil.which("tesseract"):
+            for win_cand in (
+                r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+                r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+            ):
+                if os.path.isfile(win_cand):
+                    pytesseract.pytesseract.tesseract_cmd = win_cand
+                    break
         # Probe version to verify executable accessibility
         version = pytesseract.get_tesseract_version()
         return True, f"Tesseract OCR v{version}"
@@ -236,7 +246,8 @@ def extract_text_via_ocr(file_stream, filename: str = "") -> dict:
                 # Convert to RGB if palette/CMYK to ensure tesseract compatibility
                 if img.mode not in ('L', 'RGB'):
                     img = img.convert('RGB')
-                page_text = pytesseract.image_to_string(img)
+                raw_page_text = pytesseract.image_to_string(img)
+                page_text = raw_page_text if isinstance(raw_page_text, str) else ""
                 if page_text and page_text.strip():
                     extracted_parts.append(page_text.strip())
             except Exception as page_err:

@@ -93,12 +93,13 @@ CREATE INDEX IF NOT EXISTS idx_resume_upload_logs_user_time ON resume_upload_log
 
 -- Anti-Gaming Step 6: Blind Skill Confirmation (Candidate confirmed skills with evidence weight & provenance)
 CREATE TABLE IF NOT EXISTS candidate_skills (
-    id           SERIAL PRIMARY KEY,
-    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    skill        VARCHAR(100) NOT NULL,
-    source       VARCHAR(50) NOT NULL DEFAULT 'self_declared',
-    confidence   DOUBLE PRECISION DEFAULT 0.2,
-    confirmed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    id               SERIAL PRIMARY KEY,
+    user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    skill            VARCHAR(100) NOT NULL,
+    source           VARCHAR(50) NOT NULL DEFAULT 'self_declared',
+    confidence       DOUBLE PRECISION DEFAULT 0.2,
+    evidence_sources TEXT DEFAULT '',
+    confirmed_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(user_id, skill)
 );
 
@@ -177,13 +178,17 @@ CREATE TABLE IF NOT EXISTS applications (
 CREATE INDEX IF NOT EXISTS idx_applications_resume ON applications(resume_id);
 
 CREATE TABLE IF NOT EXISTS notifications (
-    id          SERIAL PRIMARY KEY,
-    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title       VARCHAR(255) NOT NULL,
-    message     TEXT DEFAULT '',
-    type        VARCHAR(50) DEFAULT 'info',
-    is_read     INTEGER DEFAULT 0,
-    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id            SERIAL PRIMARY KEY,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title         VARCHAR(255) NOT NULL,
+    message       TEXT DEFAULT '',
+    type          VARCHAR(50) DEFAULT 'info',
+    is_read       INTEGER DEFAULT 0,
+    action_type   VARCHAR(100) DEFAULT 'none',
+    action_target VARCHAR(255) DEFAULT '',
+    metadata      TEXT DEFAULT '{}',
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS external_jobs (
@@ -292,3 +297,14 @@ CREATE TABLE IF NOT EXISTS recommendation_history (
     missing_skills  TEXT DEFAULT '',
     recommended_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id         SERIAL PRIMARY KEY,
+    user_id    INTEGER,
+    action     VARCHAR(100),
+    details    TEXT,
+    ip_address VARCHAR(100),
+    timestamp  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(user_id);

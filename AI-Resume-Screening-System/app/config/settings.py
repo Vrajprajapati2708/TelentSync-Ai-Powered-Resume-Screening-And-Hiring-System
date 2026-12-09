@@ -66,7 +66,7 @@ class Config:
             _default_upload = _legacy_upload
     UPLOAD_FOLDER      = os.getenv("UPLOAD_FOLDER", _default_upload)
     TEMP_FOLDER        = os.getenv("TEMP_FOLDER", os.path.join(BASE_DIR, "uploads", "temp"))
-    MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", 5 * 1024 * 1024))  # 5 MB
+    MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", 10 * 1024 * 1024))  # 10 MB (aligned with validators/parsers)
     ALLOWED_EXTENSIONS = {"pdf", "docx"}
 
     # ── Flask
@@ -148,7 +148,7 @@ def _detect_testing() -> bool:
         return True
     if "unittest" in sys.modules or "pytest" in sys.modules:
         return True
-    if any("unittest" in str(arg) or "pytest" in str(arg) or "test" in str(arg).lower() for arg in sys.argv):
+    if any("unittest" in arg or "pytest" in arg or "test" in arg.lower() for arg in sys.argv):
         return True
     return False
 

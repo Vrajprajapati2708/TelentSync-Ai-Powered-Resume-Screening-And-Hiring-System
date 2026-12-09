@@ -229,7 +229,7 @@ def register_user(
         resp = {
             'success': True,
             'message': 'Registration successful! Please check your email to verify your account.',
-            'user': {'id': user_id, 'name': name, 'email': clean_email, 'role': role, 'ats_score': 0, 'skills': '', 'is_verified': 0},
+            'user': {'id': user_id, 'name': name.strip(), 'email': clean_email, 'role': role, 'ats_score': 0, 'skills': '', 'is_verified': 1 if is_verified else 0},
         }
         if expose_dev:
             resp['dev_verification_token'] = raw_token

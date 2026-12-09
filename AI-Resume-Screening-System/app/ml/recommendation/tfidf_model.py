@@ -13,6 +13,7 @@ import os
 import math
 import re
 from pathlib import Path
+from typing import Any
 from app.ml.preprocessing.clean_text import preprocess_to_string
 from app.utils.logger import get_logger
 
@@ -20,8 +21,9 @@ logger = get_logger(__name__)
 
 # ── Model Path ────────────────────────────────────────────────
 def _resolve_model_dir() -> Path:
-    if os.getenv("MODEL_DIR"):
-        p = Path(os.getenv("MODEL_DIR")).resolve()
+    env_model_dir = os.getenv("MODEL_DIR")
+    if env_model_dir:
+        p = Path(env_model_dir).resolve()
         if p.is_dir():
             return p
     try:
@@ -42,8 +44,8 @@ _MODEL_DIR  = _resolve_model_dir()
 _MODEL_PATH = _MODEL_DIR / "tfidf_recommender" / "tfidf_vectorizer.pkl"
 
 # ── Lazy Model State ──────────────────────────────────────────
-_sklearn_vectorizer = None
-_sklearn_available  = False
+_sklearn_vectorizer: Any = None
+_sklearn_available: bool = False
 
 
 def _load_sklearn_model():
@@ -79,7 +81,7 @@ def _load_sklearn_model():
 def is_sklearn_available() -> bool:
     """Return whether the scikit-learn TF-IDF model is loaded and available."""
     _load_sklearn_model()
-    return bool(_sklearn_available)
+    return _sklearn_available
 
 
 def clear_tfidf_cache():
@@ -163,28 +165,28 @@ class TFIDFVectorizer:
             self._fallback.fit(documents)
         return self
 
-    def transform(self, text: str):
+    def transform(self, text: str) -> Any:
         """
         Transform text to a TF-IDF vector.
 
         Returns:
             scipy sparse matrix row (sklearn) or dict (fallback).
         """
-        if self.is_sklearn:
+        if self.is_sklearn and _sklearn_vectorizer is not None:
             processed = preprocess_to_string(text)
             return _sklearn_vectorizer.transform([processed])
         return self._fallback.transform(text)
 
-    def transform_many(self, texts: list[str]):
+    def transform_many(self, texts: list[str]) -> Any:
         """Transform multiple documents to TF-IDF vectors."""
-        if self.is_sklearn:
+        if self.is_sklearn and _sklearn_vectorizer is not None:
             processed = [preprocess_to_string(d) for d in texts]
             return _sklearn_vectorizer.transform(processed)
         return [self._fallback.transform(d) for d in texts]
 
-    def fit_transform(self, documents: list[str]):
+    def fit_transform(self, documents: list[str]) -> Any:
         """Fit and transform all documents."""
-        if self.is_sklearn:
+        if self.is_sklearn and _sklearn_vectorizer is not None:
             processed = [preprocess_to_string(d) for d in documents]
             return _sklearn_vectorizer.transform(processed)
         return self._fallback.fit_transform(documents)
@@ -195,7 +197,7 @@ class TFIDFVectorizer:
 
     @property
     def vocab_size(self) -> int:
-        if self.is_sklearn:
+        if self.is_sklearn and _sklearn_vectorizer is not None:
             return len(_sklearn_vectorizer.vocabulary_)
         return len(self._fallback.vocabulary)
 

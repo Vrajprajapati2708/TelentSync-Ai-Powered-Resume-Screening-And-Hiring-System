@@ -477,7 +477,17 @@ class JobsSearchService:
         from flask import session
         is_hr_caller = False
         try:
-            is_hr_caller = session.get('role') in ('hr', 'admin')
+            sess_role = session.get('role')
+            if sess_role in ('hr', 'admin'):
+                is_hr_caller = True
+            elif session.get('user_id'):
+                with get_db() as conn:
+                    u_role_row = conn.execute(
+                        "SELECT role FROM users WHERE id=?",
+                        (session.get('user_id'),)
+                    ).fetchone()
+                    if u_role_row and u_role_row['role'] in ('hr', 'admin'):
+                        is_hr_caller = True
         except Exception:
             pass
 

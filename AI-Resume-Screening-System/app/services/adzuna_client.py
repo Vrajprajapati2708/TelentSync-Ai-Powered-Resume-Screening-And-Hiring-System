@@ -656,7 +656,7 @@ class AdzunaClient:
                     sf_timeout = self.timeout + 3.0
                 follower_jobs = inflight_future.result(timeout=sf_timeout)
                 return [copy.deepcopy(j) for j in follower_jobs]
-            except (concurrent.futures.TimeoutError, TimeoutError):
+            except TimeoutError:
                 logger.warning(f"Single-flight wait timed out for key {cache_key}")
                 with self._lock:
                     cached_entry = self._cache.get(cache_key)
@@ -962,7 +962,7 @@ class AdzunaClient:
                         rate_limit_err = e
                     except Exception as e:
                         logger.warning(f"Adzuna personalized sub-query failed for '{q_text}' ({loc_text}): {e}")
-            except (concurrent.futures.TimeoutError, TimeoutError):
+            except TimeoutError:
                 timed_out = True
                 logger.warning(
                     f"Personalized job search sub-queries timed out after {subquery_timeout}s. "

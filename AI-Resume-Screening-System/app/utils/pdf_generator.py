@@ -2,7 +2,7 @@ import os
 import datetime
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import Flowable, SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
 def generate_ats_report(candidate_name, score, extracted_skills, missing_skills, recommendations, output_path):
@@ -19,7 +19,7 @@ def generate_ats_report(candidate_name, score, extracted_skills, missing_skills,
     heading_style = styles['Heading2']
     normal_style = styles['Normal']
     
-    elements = []
+    elements: list[Flowable] = []
     
     # Title
     elements.append(Paragraph(f"ATS Resume Screening Report", title_style))

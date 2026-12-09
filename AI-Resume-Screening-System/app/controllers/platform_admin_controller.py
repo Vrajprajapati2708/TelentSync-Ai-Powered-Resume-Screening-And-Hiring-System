@@ -10,7 +10,7 @@
 import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
-from app.database.connection import get_db
+from app.database.connection import get_db, ensure_audit_logs_table
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -352,9 +352,7 @@ def delete_platform_user(user_id: int, admin_user_id: int) -> Tuple[bool, str, i
 
         # 3. Record audit log
         try:
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT, details TEXT, ip_address TEXT, timestamp TEXT DEFAULT (datetime('now')))"
-            )
+            ensure_audit_logs_table(conn)
             conn.execute(
                 "INSERT INTO audit_logs (user_id, action, details, ip_address, timestamp) VALUES (?, 'delete_user', ?, '127.0.0.1', datetime('now'))",
                 (admin_user_id, f"Deleted user {user['email']} (ID #{user_id}, role={user['role']})")
@@ -411,9 +409,7 @@ def create_platform_user(data: Dict[str, Any], admin_user_id: int) -> Tuple[bool
 
         # Write audit log
         try:
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT, details TEXT, ip_address TEXT, timestamp TEXT DEFAULT (datetime('now')))"
-            )
+            ensure_audit_logs_table(conn)
             conn.execute(
                 "INSERT INTO audit_logs (user_id, action, details, ip_address, timestamp) VALUES (?, 'create_user', ?, '127.0.0.1', datetime('now'))",
                 (admin_user_id, f"Created {role} user '{name}' ({email}) with ID #{new_id}")
@@ -771,9 +767,7 @@ def resolve_platform_outlier(user_id: int, admin_user_id: int) -> Tuple[bool, st
 
         # Write to platform audit_logs
         try:
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT, details TEXT, ip_address TEXT, timestamp TEXT DEFAULT (datetime('now')))"
-            )
+            ensure_audit_logs_table(conn)
             conn.execute(
                 "INSERT INTO audit_logs (user_id, action, details, ip_address, timestamp) VALUES (?, 'resolve_outlier', ?, '127.0.0.1', datetime('now'))",
                 (admin_user_id, f"Resolved anomaly flag for candidate '{user['email']}' (ID #{user['id']})")
@@ -815,9 +809,7 @@ def get_platform_audit_logs(
         # Source 0: audit_logs (Platform Administrative and Governance Operations)
         if source_clean in ("all", "audit_logs", "admin", "system"):
             try:
-                conn.execute(
-                    "CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT, details TEXT, ip_address TEXT, timestamp TEXT DEFAULT (datetime('now')))"
-                )
+                ensure_audit_logs_table(conn)
                 admin_logs = conn.execute(
                     """SELECT a.id, a.user_id, a.action, a.details, a.ip_address, a.timestamp,
                               u.email as user_email, u.name as user_name
@@ -1694,9 +1686,7 @@ def delete_platform_resume(resume_id: int, admin_user_id: int) -> Tuple[bool, st
     # Write to platform audit_logs
     try:
         with get_db() as conn:
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT, details TEXT, ip_address TEXT, timestamp TEXT DEFAULT (datetime('now')))"
-            )
+            ensure_audit_logs_table(conn)
             conn.execute(
                 "INSERT INTO audit_logs (user_id, action, details, ip_address, timestamp) VALUES (?, 'delete_resume', ?, '127.0.0.1', datetime('now'))",
                 (admin_user_id, f"Permanently deleted resume #{resume_id} ('{filename}') belonging to {candidate_email}")
@@ -1782,7 +1772,8 @@ def get_platform_system_health() -> Dict[str, Any]:
     # 2. File Storage (Resumes directory)
     try:
         t0 = time.time()
-        upload_dir = os.path.join(os.getcwd(), "uploads", "resumes")
+        from app.controllers.resume_controller import get_upload_folder
+        upload_dir = get_upload_folder()
         os.makedirs(upload_dir, exist_ok=True)
         probe_path = os.path.join(upload_dir, ".health_probe.tmp")
         with open(probe_path, "w") as f:

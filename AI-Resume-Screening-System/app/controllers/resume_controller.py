@@ -9,7 +9,7 @@ import hashlib
 import json
 import threading
 from typing import Optional, Dict, Any, Tuple
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from werkzeug.utils import secure_filename
 
 _upload_lock = threading.Lock()
@@ -117,7 +117,7 @@ def check_upload_rate_limit(user_id: int, max_uploads: int = 3, window_hours: in
 
         ref_row = c.execute("SELECT datetime('now') as now_utc" if not is_pg else "SELECT CURRENT_TIMESTAMP as now_utc").fetchone()
         sql_now_str = ref_row['now_utc'] if ref_row else None
-        now_utc = datetime.strptime(str(sql_now_str)[:19], '%Y-%m-%d %H:%M:%S') if sql_now_str else datetime.utcnow()
+        now_utc = datetime.strptime(str(sql_now_str)[:19], '%Y-%m-%d %H:%M:%S') if sql_now_str else datetime.now(timezone.utc).replace(tzinfo=None)
         now_local = datetime.now()
         return rows, now_utc, now_local
 
@@ -163,7 +163,7 @@ def check_upload_rate_limit(user_id: int, max_uploads: int = 3, window_hours: in
     if count >= max_uploads:
         earliest_diff = min(u[1] for u in recent_uploads)
         seconds_left = max(1, int(cutoff_seconds - earliest_diff))
-        hours_left = max(1, int((seconds_left + 3599) // 3600))
+        hours_left = max(1, (seconds_left + 3599) // 3600)
         return False, count, hours_left
 
     return True, count, None
@@ -408,16 +408,17 @@ def process_resume_upload(file, user_id: int | None = None) -> dict:
                     conn.commit()
 
                 # 6f. Step 7: Learning Timeline Engine & Velocity Anomaly Detection (runs before updating candidate_skills)
-                try:
-                    from app.services.velocity_service import check_and_record_velocity_anomaly
-                    velocity_anomaly_data = check_and_record_velocity_anomaly(
-                        user_id=user_id,
-                        current_resume_id=resume_id,
-                        current_skills=skills_list,
-                        previous_resume_id=prev_resume_id
-                    )
-                except Exception as v_err:
-                    logger.warning(f"Could not check velocity anomaly: {v_err}")
+                if resume_id is not None:
+                    try:
+                        from app.services.velocity_service import check_and_record_velocity_anomaly
+                        velocity_anomaly_data = check_and_record_velocity_anomaly(
+                            user_id=user_id,
+                            current_resume_id=resume_id,
+                            current_skills=skills_list,
+                            previous_resume_id=prev_resume_id
+                        )
+                    except Exception as v_err:
+                        logger.warning(f"Could not check velocity anomaly: {v_err}")
 
                 # 6g. Step 6: Sync extracted skills into candidate_skills with evidence tiers
                 try:

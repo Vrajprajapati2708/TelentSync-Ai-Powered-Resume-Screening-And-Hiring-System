@@ -89,10 +89,11 @@ class TestAntiGamingRealWorldScenarios(unittest.TestCase):
         with get_db() as conn:
             row = conn.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
             uid = row['id'] if row else None
+        assert uid is not None
         with self.client.session_transaction() as sess:
             sess['user_id'] = uid
             sess['role'] = role
-        return uid
+        return int(uid)
 
     # =========================================================================
     # SCENARIO 1: Bare Skills List Addition (Gamer / Keyword Stuffer)

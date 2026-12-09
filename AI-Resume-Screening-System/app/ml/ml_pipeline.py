@@ -28,7 +28,7 @@ logger = get_logger(__name__)
 
 
 def run_full_pipeline(resume_text: str,
-                      jobs: list[dict] = None,
+                      jobs: list[dict] | None = None,
                       top_n: int = 10) -> dict:
     """
     Run the complete TalentSync ML inference pipeline.
@@ -138,8 +138,9 @@ def get_pipeline_status() -> dict:
     import os
 
     def _find_models_base() -> Path:
-        if os.getenv("MODEL_DIR"):
-            p = Path(os.getenv("MODEL_DIR")).resolve()
+        env_model_dir = os.getenv("MODEL_DIR")
+        if env_model_dir:
+            p = Path(env_model_dir).resolve()
             if p.is_dir():
                 return p
         try:

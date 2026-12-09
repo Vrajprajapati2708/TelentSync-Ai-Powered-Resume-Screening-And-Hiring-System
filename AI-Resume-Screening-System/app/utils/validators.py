@@ -2,6 +2,7 @@
 #  TalentSync — Input Validators
 # ============================================================
 
+from typing import Optional
 import re
 
 # Whitelisted application statuses — prevents arbitrary strings in the DB
@@ -62,7 +63,15 @@ def validate_file_bytes(file_stream, filename: str) -> tuple:
             return False, "Legacy binary .doc files are not supported. Please save your file as .docx or .pdf."
         return False, f"Unsupported file extension '.{ext}'. Allowed formats: .pdf, .docx"
 
-    # 2. File size check
+    # 2. File size check (respects Flask MAX_CONTENT_LENGTH if configured, defaults to 10 MB)
+    max_allowed_bytes = MAX_FILE_SIZE_BYTES
+    try:
+        from flask import has_app_context, current_app
+        if has_app_context() and current_app.config.get("MAX_CONTENT_LENGTH"):
+            max_allowed_bytes = int(current_app.config["MAX_CONTENT_LENGTH"])
+    except Exception:
+        pass
+
     file_stream.seek(0, 2)  # Seek to end
     size = file_stream.tell()
     file_stream.seek(0)     # Reset to beginning
@@ -70,9 +79,10 @@ def validate_file_bytes(file_stream, filename: str) -> tuple:
     if size == 0:
         return False, "Uploaded file is empty (0 bytes)."
 
-    if size > MAX_FILE_SIZE_BYTES:
+    if size > max_allowed_bytes:
         size_mb = round(size / (1024 * 1024), 1)
-        return False, f"File size ({size_mb}MB) exceeds maximum allowed limit of 10MB."
+        limit_mb = max(1, round(max_allowed_bytes / (1024 * 1024)))
+        return False, f"File size ({size_mb}MB) exceeds maximum allowed limit of {limit_mb}MB."
 
     # 3. Magic-byte signature inspection
     header = file_stream.read(16)
@@ -113,7 +123,7 @@ def sanitize_text(value: str, max_length: int = 1000) -> str:
     return value.strip()[:max_length]
 
 
-def validate_external_apply_url(url: str) -> tuple:
+def validate_external_apply_url(url: Optional[str]) -> tuple:
     """
     Validates external job application URL for security (GAP-07):
     - Must be a non-empty string.

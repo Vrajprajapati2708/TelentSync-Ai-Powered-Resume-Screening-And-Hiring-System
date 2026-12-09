@@ -41,6 +41,7 @@ def login():
     if result.get('success'):
         session.clear()  # Regenerate session ID (session fixation prevention)
         session['user_id'] = result['user']['id']
+        session['role'] = result['user'].get('role', 'candidate')
         return jsonify(result), 200
 
     # 4. Invalid credentials (HTTP 400 Bad Request)
@@ -71,7 +72,12 @@ def register():
 
     if result.get('success'):
         session.clear()
-        session['user_id'] = result['user']['id']
+        # Prevent email verification bypass: only establish session if account is verified
+        if result.get('user', {}).get('is_verified') == 1:
+            session['user_id'] = result['user']['id']
+            session['role'] = result['user'].get('role', 'candidate')
+        else:
+            result['requires_verification'] = True
         return jsonify(result), 201
 
     status_code = result.get('status_code', 400)

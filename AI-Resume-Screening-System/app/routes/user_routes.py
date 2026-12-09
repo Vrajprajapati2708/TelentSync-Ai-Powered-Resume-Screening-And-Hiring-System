@@ -5,10 +5,11 @@
 # ============================================================
 
 import datetime
+import sqlite3
 from flask import Blueprint, request, jsonify, session
 from app.database.connection import get_db
 from app.utils.security import login_required
-from app.utils.validators import sanitize_text
+from app.utils.validators import sanitize_text, validate_email
 
 user_bp = Blueprint('user', __name__, url_prefix='/api')
 
@@ -230,24 +231,76 @@ def user_profile(user_id):
         return jsonify(u_dict)
 
     data = request.get_json(silent=True) or {}
+    clean_name = sanitize_text(data.get('name') or '', 100)
+    if not clean_name:
+        return jsonify({'success': False, 'message': 'Name cannot be empty.'}), 400
+
     with get_db() as conn:
-        conn.execute(
-            '''UPDATE users SET name=?, email=?, phone=?, location=?,
-               linkedin=?, github=?, summary=?, education=? WHERE id=?''',
-            (
-                sanitize_text(data.get('name') or '', 100),
-                sanitize_text(data.get('email') or '', 254),
-                sanitize_text(data.get('phone') or '', 20),
-                sanitize_text(data.get('location') or '', 100),
-                sanitize_text(data.get('linkedin') or '', 200),
-                sanitize_text(data.get('github') or '', 200),
-                sanitize_text(data.get('summary') or '', 2000),
-                sanitize_text(data.get('education') or '', 1000),
-                user_id
+        user_row = conn.execute("SELECT id, name, email, is_verified FROM users WHERE id=?", (user_id,)).fetchone()
+        if not user_row:
+            return jsonify({'success': False, 'message': 'User not found.'}), 404
+
+        current_email = (user_row['email'] or '').strip().lower()
+        raw_new_email = data.get('email')
+        if raw_new_email is not None:
+            new_email = sanitize_text(str(raw_new_email), 254).lower()
+            if not new_email or not validate_email(new_email):
+                return jsonify({'success': False, 'message': 'Invalid email address.'}), 400
+        else:
+            new_email = current_email
+
+        email_changed = (new_email != current_email)
+        if email_changed:
+            dup = conn.execute("SELECT id FROM users WHERE email=? AND id!=?", (new_email, user_id)).fetchone()
+            if dup:
+                return jsonify({'success': False, 'message': 'Email already registered.'}), 409
+
+        new_verified = 0 if email_changed else (user_row['is_verified'] if 'is_verified' in user_row.keys() else 1)
+
+        try:
+            conn.execute(
+                '''UPDATE users SET name=?, email=?, is_verified=?, phone=?, location=?,
+                   linkedin=?, github=?, summary=?, education=? WHERE id=?''',
+                (
+                    clean_name,
+                    new_email,
+                    new_verified,
+                    sanitize_text(data.get('phone') or '', 20),
+                    sanitize_text(data.get('location') or '', 100),
+                    sanitize_text(data.get('linkedin') or '', 200),
+                    sanitize_text(data.get('github') or '', 200),
+                    sanitize_text(data.get('summary') or '', 2000),
+                    sanitize_text(data.get('education') or '', 1000),
+                    user_id
+                )
             )
-        )
-        conn.commit()
-    return jsonify({'success': True})
+            if email_changed:
+                conn.execute("UPDATE email_verification_tokens SET is_used=1 WHERE user_id=? AND is_used=0", (user_id,))
+            conn.commit()
+        except sqlite3.IntegrityError:
+            return jsonify({'success': False, 'message': 'Email already registered.'}), 409
+        except Exception as db_err:
+            if 'unique' in str(db_err).lower() or 'duplicate' in str(db_err).lower():
+                return jsonify({'success': False, 'message': 'Email already registered.'}), 409
+            return jsonify({'success': False, 'message': 'Failed to update profile.'}), 500
+
+    if email_changed:
+        try:
+            from app.controllers.auth_controller import generate_email_verification_token
+            from app.services.email_service import send_verification_email
+            raw_token = generate_email_verification_token(user_id)
+            send_verification_email(new_email, raw_token, clean_name)
+        except Exception:
+            pass
+        session.clear()
+        return jsonify({
+            'success': True,
+            'email_changed': True,
+            'verification_required': True,
+            'message': 'Profile updated. Please verify your new email address before logging in again.'
+        }), 200
+
+    return jsonify({'success': True, 'email_changed': False})
 
 
 from app.services.candidate_skills_service import (
